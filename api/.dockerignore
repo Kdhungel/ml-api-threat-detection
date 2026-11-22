@@ -1,0 +1,14 @@
+# Only requirements.txt and app/ belong in the image.
+tests/
+model/
+**/__pycache__/
+*.pyc
+*.json
+*.csv
+.env
+.env.*
+.venv/
+requirements-dev.txt
+cloudbuild.yaml
+Dockerfile
+.dockerignore

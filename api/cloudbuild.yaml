@@ -1,0 +1,11 @@
+# Cloud Build: build the API image and push it to Artifact Registry.
+# Submitted by infra/api/deploy.sh, which passes _IMAGE. NOT RUN YET.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"
+options:
+  # Required when the build runs as a user-specified service account
+  # (ml-api-build) instead of the default Cloud Build account.
+  logging: CLOUD_LOGGING_ONLY

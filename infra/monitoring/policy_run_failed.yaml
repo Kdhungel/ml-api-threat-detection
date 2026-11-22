@@ -1,0 +1,27 @@
+# Cloud Monitoring alert policy. NOT RUN YET.
+# __CHANNEL__ is filled in by alerting.sh.
+displayName: "ml-api: detector run failed"
+userLabels:
+  project: ml-api-threat
+  owner: kritish
+combiner: OR
+conditions:
+  - displayName: "ml-api-detector-failures above 0"
+    conditionThreshold:
+      filter: 'metric.type="logging.googleapis.com/user/ml-api-detector-failures" AND resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 0
+      duration: 0s
+      aggregations:
+        - alignmentPeriod: 300s
+          perSeriesAligner: ALIGN_SUM
+notificationChannels:
+  - __CHANNEL__
+alertStrategy:
+  autoClose: 86400s
+documentation:
+  mimeType: text/markdown
+  content: |
+    A detector run failed. A detector that silently stops running looks exactly
+    like "no attackers". Check the function's logs (event = detector_run_failed)
+    and rerun the window; reruns never duplicate alerts.

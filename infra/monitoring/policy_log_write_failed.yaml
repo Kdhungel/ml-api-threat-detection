@@ -1,0 +1,27 @@
+# Cloud Monitoring alert policy. NOT RUN YET.
+# __CHANNEL__ is filled in by alerting.sh.
+displayName: "ml-api: API requests not logged"
+userLabels:
+  project: ml-api-threat
+  owner: kritish
+combiner: OR
+conditions:
+  - displayName: "ml-api-log-write-failures above 0"
+    conditionThreshold:
+      filter: 'metric.type="logging.googleapis.com/user/ml-api-log-write-failures" AND resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 0
+      duration: 0s
+      aggregations:
+        - alignmentPeriod: 300s
+          perSeriesAligner: ALIGN_SUM
+notificationChannels:
+  - __CHANNEL__
+alertStrategy:
+  autoClose: 86400s
+documentation:
+  mimeType: text/markdown
+  content: |
+    The model API answered requests but could not write their log rows
+    (event = log_write_failed). The detector cannot see those requests.
+    Check the API service account's roles/logging.logWriter and Cloud Logging status.

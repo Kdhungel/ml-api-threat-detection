@@ -1,11 +1,37 @@
-*.json
-!package.json
+# Private revision notes
+notes/
+
+# Secrets and credentials of any kind
 *.key
 *.pem
+*.p12
 .env
 .env.*
+*credentials*
+*service-account*
+*.secret
+
+# Generated data and run outputs (reproducible from the code)
+*.json
+!package.json
+*.csv
+*.log
+*.tgz
+traffic/output/
+traffic/live/out/
+
+# Model trained at build time
+api/model/
+*.joblib
+
+# Python
 __pycache__/
+*.pyc
 .venv/
 venv/
-*.csv
+.pytest_cache/
+
+# Editors and OS
 .DS_Store
+.vscode/
+.idea/
