@@ -11,7 +11,8 @@
 -- Every number is CAST to FLOAT64 in case the sink inferred a whole-number type
 -- for a field (see the "decimals, never 0" requirement in the notes).
 --
--- __RAW_TABLE__ is replaced by setup.sh with RAW_DATASET.<table named after LOG_NAME>,
+-- __RAW_TABLE__ and __LOGS_SERVICE__ are replaced by setup.sh with RAW_TABLE and
+-- LOGS_SERVICE from infra/config.sh (the sink table can hold other services' logs),
 -- and the labels placeholder with the labels from infra/config.sh.
 
 CREATE OR REPLACE VIEW ml_api_detection.requests_live
@@ -54,4 +55,6 @@ SELECT
   jsonPayload.prediction                                 AS prediction,
   CAST(jsonPayload.confidence AS FLOAT64)                AS confidence,
   CAST(jsonPayload.latency_ms AS FLOAT64)                AS latency_ms
-FROM `__RAW_TABLE__`;
+FROM `__RAW_TABLE__`
+WHERE resource.labels.service_name = '__LOGS_SERVICE__'
+  AND jsonPayload.caller_id IS NOT NULL;

@@ -2,15 +2,14 @@
 # Deploys the detector Cloud Function and its daily Cloud Scheduler job, each
 # with its own least-privilege service account.
 #
-# STATUS: NOT RUN YET.
-#
 # Identities and what each may do:
 #   FUNCTION_SA (the function runs as this)
 #     - roles/bigquery.jobUser on the project: may run query jobs
 #     - roles/bigquery.dataViewer on DATASET: read the requests view, signal
 #       functions and feature_scale
-#     - roles/bigquery.dataViewer on RAW_DATASET: a view only works if the reader
-#       can also read the table underneath (the raw sink table)
+#     - roles/bigquery.dataViewer on the raw log TABLE only (RAW_TABLE): a view only
+#       works if the reader can also read the table underneath. With
+#       LOG_PIPELINE="team" this read grant is the one change made to a team resource.
 #     - roles/bigquery.dataEditor on the alerts TABLE only: write alerts, nothing else
 #   SCHEDULER_SA (Cloud Scheduler calls the function as this)
 #     - permission to invoke this one function, nothing else
@@ -23,7 +22,7 @@
 #   OIDC token whose audience is the function's URL.
 #
 # Safe to run more than once: every step creates or updates.
-# Run after infra/bigquery/setup.sh and infra/api/deploy.sh.
+# Run after infra/bigquery/setup.sh (and infra/api/deploy.sh with LOG_PIPELINE="own").
 # Needs: roles/owner, or the roles listed in infra/README.md.
 
 set -euo pipefail
@@ -54,7 +53,13 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
 BQQ=(bq --project_id="$PROJECT_ID" --location="$REGION" query --use_legacy_sql=false --quiet
      --maximum_bytes_billed="$MAX_BYTES_BILLED")
 "${BQQ[@]}" "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$DATASET\` TO \"serviceAccount:$FN_EMAIL\"" >/dev/null
-"${BQQ[@]}" "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`$PROJECT_ID.$RAW_DATASET\` TO \"serviceAccount:$FN_EMAIL\"" >/dev/null
+RAW_GRANT="GRANT \`roles/bigquery.dataViewer\` ON TABLE \`$PROJECT_ID.$RAW_TABLE\` TO \"serviceAccount:$FN_EMAIL\""
+if ! "${BQQ[@]}" "$RAW_GRANT" >/dev/null 2>&1; then
+  # Needs bigquery.tables.setIamPolicy on the raw table, which a teammate's dataset
+  # may not give us. Only live data needs it, so warn and carry on.
+  echo "  WARNING: could not grant read on $RAW_TABLE. Live detection needs it. Ask the"
+  echo "  dataset owner to run:  bq query --use_legacy_sql=false '$RAW_GRANT'"
+fi
 "${BQQ[@]}" "GRANT \`roles/bigquery.dataEditor\` ON TABLE \`$PROJECT_ID.$DATASET.alerts\` TO \"serviceAccount:$FN_EMAIL\"" >/dev/null
 
 echo "Granting the build account what function builds need"
@@ -72,11 +77,16 @@ cp "$REPO_ROOT/detection/function/main.py" "$REPO_ROOT/detection/function/requir
 mkdir "$STAGE/sql"
 cp "$REPO_ROOT/detection/queries/detect_alerts.sql" "$STAGE/sql/"
 
+# --no-allow-unauthenticated is passed only when creating the function. On a
+# redeploy it makes gcloud re-set the access policy, which Editor cannot do; access
+# set once stays as it is (private, scheduler only) across redeploys.
+AUTH_FLAG=()
+gcloud functions describe "$FUNCTION_NAME" --gen2 --region="$REGION" --project="$PROJECT_ID" >/dev/null 2>&1 \
+  || AUTH_FLAG=(--no-allow-unauthenticated)
 echo "Deploying $FUNCTION_NAME"
-gcloud functions deploy "$FUNCTION_NAME" \
+gcloud functions deploy "$FUNCTION_NAME" "${AUTH_FLAG[@]}" \
   --gen2 --runtime=python312 --region="$REGION" --project="$PROJECT_ID" \
   --source="$STAGE" --entry-point=run_detection --trigger-http \
-  --no-allow-unauthenticated \
   --service-account="$FN_EMAIL" \
   --build-service-account="projects/$PROJECT_ID/serviceAccounts/$BUILD_EMAIL" \
   --set-env-vars="PROJECT_ID=$PROJECT_ID,DATASET=$DATASET,BQ_LOCATION=$REGION,MAX_BYTES_BILLED=$MAX_BYTES_BILLED" \
@@ -87,8 +97,15 @@ URL="$(gcloud functions describe "$FUNCTION_NAME" --gen2 --region="$REGION" \
   --project="$PROJECT_ID" --format='value(serviceConfig.uri)')"
 
 echo "Allowing only $SCHEDULER_SA to invoke it"
-gcloud functions add-invoker-policy-binding "$FUNCTION_NAME" --region="$REGION" \
-  --project="$PROJECT_ID" --member="serviceAccount:$SCHED_EMAIL" >/dev/null
+# Reading the policy needs less than changing it, so a binding the project owner
+# already added (Editor cannot set it) is detected and left alone.
+if gcloud run services get-iam-policy "$FUNCTION_NAME" --region="$REGION" --project="$PROJECT_ID" \
+     --format=json | grep -q "serviceAccount:$SCHED_EMAIL"; then
+  echo "  already allowed"
+else
+  gcloud functions add-invoker-policy-binding "$FUNCTION_NAME" --region="$REGION" \
+    --project="$PROJECT_ID" --member="serviceAccount:$SCHED_EMAIL" >/dev/null
+fi
 
 # ---------------------------------------------------------------- schedule
 # Cloud Scheduler jobs do not support labels.

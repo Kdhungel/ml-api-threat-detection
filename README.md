@@ -2,7 +2,7 @@
 
 A cloud computing group project on Google Cloud. A breast cancer classifier is served as an API to hospitals. This repository logs every prediction request, stores the logs in BigQuery and detects callers whose behaviour looks like **model extraction** (copying the model by querying it) rather than normal clinical use.
 
-**Status.** Everything that runs locally is built and tested. The Google Cloud parts are written as scripts in `infra/` but have **not been run yet**; see [infra/README.md](infra/README.md).
+**Status.** Everything that runs locally is built and tested. On Google Cloud, the BigQuery detector is set up and verified: it reproduces the Python prototype caller by caller on the generated week. It reads live logs from the team's prediction API. The detector Cloud Function is deployed and runs daily on Cloud Scheduler. Email alerting is set up. The live traffic run and the dashboard are **not done yet**; see [infra/README.md](infra/README.md).
 
 ## The case study
 
@@ -14,11 +14,10 @@ Patient-derived data stays in Canada: every resource is in `northamerica-northea
 
 ```mermaid
 flowchart LR
-    H[Hospitals and test callers] -->|POST /predict, X-API-Key| API[Cloud Run: ml-api-model]
-    SM[(Secret Manager: key hashes)] --> API
-    API -->|one entry per patient, log api_requests| CL[Cloud Logging]
-    CL -->|log sink| RAW[(BigQuery: ml_api_logs_raw, 90-day expiry)]
-    RAW --> V[requests view]
+    H[Hospitals and test callers] -->|POST /predict, X-API-Key| API[Cloud Run: prediction-api]
+    API -->|one structured entry per patient| CL[Cloud Logging]
+    CL -->|log sink| RAW[(BigQuery: cloud_run_logs)]
+    RAW -->|requests_live| V[requests view]
     GEN[Generated week of logs] --> V
     SCH[Cloud Scheduler, daily] -->|OIDC| FN[Cloud Function: ml-api-detector]
     V --> SIG[Signal table functions: realism, near-duplicate chains, concentration, rate]
@@ -29,10 +28,10 @@ flowchart LR
     AL --> LS[Looker Studio dashboard]
 ```
 
-- **API** (`api/`): FastAPI on Cloud Run. Checks the `X-API-Key` header against SHA-256 hashes from Secret Manager and maps it to an opaque `caller_id`. Writes one structured log entry per patient to the log `api_requests`.
-- **Logs to BigQuery** (`infra/logging/`): a Cloud Logging sink copies those entries into a raw dataset whose partitions expire after 90 days. The view `requests` gives the detection queries one stable name, pointing at the generated data or the live logs.
+- **API**: the team's FastAPI service `prediction-api` on Cloud Run checks the `X-API-Key` header, maps it to an opaque `caller_id` and writes one structured log entry per patient. This repository's `api/` is a compatible version with the same request and log format (SHA-256 key hashes from Secret Manager), used for local tests and deployable with `LOG_PIPELINE="own"` in `infra/config.sh`.
+- **Logs to BigQuery**: the team's Cloud Logging sink writes those entries to `cloud_run_logs`. The view `requests_live` flattens them (only `prediction-api` rows) and the view `requests` gives the detection queries one stable name, pointing at the generated data or the live logs.
 - **Detection** (`detection/`): four signals, each a BigQuery table function. A Cloud Function, run daily by Cloud Scheduler, computes them for the last 7 days and writes alerts with a single `MERGE`, so reruns never duplicate an alert.
-- **Alerting** (`infra/monitoring/`): log-based metrics on the function's structured logs drive email alert policies for new alerts, failed runs and lost API logs.
+- **Alerting** (`infra/monitoring/`): log-based metrics on the function's structured logs drive email alert policies for new alerts and failed runs (and lost API logs, with our own API).
 
 ## The signals
 
@@ -49,7 +48,7 @@ Every threshold was chosen from simulated honest callers (20,000 per request cou
 
 ### Generated week (21 hospitals, 13 attacker keys)
 
-From `detection/prototype/evaluate.py` on the output of `traffic/generate.py`. The BigQuery version must reproduce it: `infra/bigquery/verify.sh` checks this caller by caller, but has not run yet.
+From `detection/prototype/evaluate.py` on the output of `traffic/generate.py`. The BigQuery version reproduces it exactly: `infra/bigquery/verify.sh` compared the two caller by caller with no differences, and a rerun of the same window added no duplicate alerts. One run reads 42 MB.
 
 | Caller type | Keys | Caught |
 |---|---|---|
@@ -108,13 +107,11 @@ Settings are in [infra/config.sh](infra/config.sh). Run these from the repositor
 
 1. `bash infra/bigquery/setup.sh`
 2. `bash infra/bigquery/verify.sh`
-3. `bash infra/logging/sink.sh`
-4. `bash infra/api/deploy.sh`
-5. One test call, wait a few minutes, then `bash infra/bigquery/setup.sh` again
+3. to 5. Only with our own API (`LOG_PIPELINE="own"`): `bash infra/logging/sink.sh`, `bash infra/api/deploy.sh`, one test call, then `bash infra/bigquery/setup.sh` again. With the team's API (the default) skip them.
 6. `bash infra/traffic/vm.sh`
 7. Set `REQUESTS_SOURCE="live"`, run `bash infra/bigquery/setup.sh`, then `bash infra/bigquery/run_window.sh`
 8. `bash infra/function/deploy.sh`
-9. Set `ALERT_EMAIL`, then `bash infra/monitoring/alerting.sh`
+9. `ALERT_EMAIL=you@example.com bash infra/monitoring/alerting.sh` (the address is not stored in the repository)
 10. Dashboard: [docs/dashboard.md](docs/dashboard.md)
 11. `bash infra/teardown.sh` when finished
 

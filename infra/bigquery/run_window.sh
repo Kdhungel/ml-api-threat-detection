@@ -24,10 +24,11 @@ Q=(bq --project_id="$PROJECT_ID" --location="$REGION" query --use_legacy_sql=fal
 
 echo "Window $START to $END (UTC), requests from: $REQUESTS_SOURCE"
 echo "1. Dry run (bytes the detection query would read):"
+# SQL files go in on stdin: as an argument, their leading "-- comment" is read as a bq flag.
 "${Q[@]}" --dry_run "${WINDOW[@]}" --parameter="run_time:TIMESTAMP:$(date -u '+%Y-%m-%d %H:%M:%S')" \
-  "$(cat "$REPO_ROOT/detection/queries/detect_alerts.sql")"
+  < "$REPO_ROOT/detection/queries/detect_alerts.sql"
 echo "2. Detection"
 "${Q[@]}" "${WINDOW[@]}" --parameter="run_time:TIMESTAMP:$(date -u '+%Y-%m-%d %H:%M:%S')" \
-  "$(cat "$REPO_ROOT/detection/queries/detect_alerts.sql")"
+  < "$REPO_ROOT/detection/queries/detect_alerts.sql"
 echo "3. Score"
-"${Q[@]}" --format=pretty "${WINDOW[@]}" "$(cat "$REPO_ROOT/detection/scoring/score.sql")"
+"${Q[@]}" --format=pretty "${WINDOW[@]}" < "$REPO_ROOT/detection/scoring/score.sql"

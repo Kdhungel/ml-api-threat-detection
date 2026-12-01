@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Alert delivery: turns structured log entries into email notifications.
 #
-# STATUS: NOT RUN YET. Describes the intended setup; not tested on GCP.
-#
 #   1. Log-based metrics (counters):
 #        ml-api-alerts-created       detector entries with event = "alert_created"
 #        ml-api-detector-failures    detector entries with event = "detector_run_failed"
@@ -14,7 +12,8 @@
 #
 # Log-based metrics do not support labels.
 # Safe to run more than once: metrics, channel and policies are created or updated.
-# Run after infra/api/deploy.sh and infra/function/deploy.sh.
+# Run after infra/function/deploy.sh (and infra/api/deploy.sh with LOG_PIPELINE="own").
+# Needs the gcloud alpha and beta components: gcloud components install alpha beta
 # Needs: roles/logging.configWriter and roles/monitoring.editor on the project.
 
 set -euo pipefail
@@ -23,7 +22,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$REPO_ROOT/infra/config.sh"
 require_project
 if [[ "$ALERT_EMAIL" == "FILL_ME_IN" ]]; then
-  echo "Set ALERT_EMAIL in infra/config.sh first." >&2; exit 1
+  echo "Give the address to notify: ALERT_EMAIL=you@example.com bash infra/monitoring/alerting.sh" >&2; exit 1
 fi
 
 gcloud services enable monitoring.googleapis.com logging.googleapis.com --project="$PROJECT_ID"
@@ -44,7 +43,10 @@ ensure_metric() {   # name, service, event, description
 echo "Log-based metrics"
 ensure_metric ml-api-alerts-created "$FUNCTION_NAME" alert_created "New model-theft alerts recorded by the detector"
 ensure_metric ml-api-detector-failures "$FUNCTION_NAME" detector_run_failed "Detector runs that failed"
-ensure_metric ml-api-log-write-failures "$API_SERVICE" log_write_failed "API requests served but not logged"
+# Only our API writes log_write_failed events; the team's API does not.
+if [[ "$LOG_PIPELINE" == "own" ]]; then
+  ensure_metric ml-api-log-write-failures "$API_SERVICE" log_write_failed "API requests served but not logged"
+fi
 
 echo "Email notification channel"
 CHANNEL="$(gcloud beta monitoring channels list --project="$PROJECT_ID" \
@@ -72,6 +74,7 @@ ensure_policy() {   # yaml file
 }
 echo "Alert policies"
 for policy in "$REPO_ROOT"/infra/monitoring/policy_*.yaml; do
+  [[ "$LOG_PIPELINE" != "own" && "$policy" == *policy_log_write_failed.yaml ]] && continue
   ensure_policy "$policy"
 done
 

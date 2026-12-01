@@ -18,8 +18,10 @@
 # The VM is stopped even if a step fails (trap on exit). A stopped VM costs only
 # its disk.
 #
-# Before running:  .venv/bin/python traffic/live/callers.py make-keys
-#                  bash infra/api/deploy.sh   (the API must hold the same key hashes)
+# Before running:  traffic/live/out/keys.local.json must hold keys the API accepts.
+#   LOG_PIPELINE="own":  .venv/bin/python traffic/live/callers.py make-keys, then
+#                        bash infra/api/deploy.sh (the API gets the matching hashes).
+#   LOG_PIPELINE="team": keys registered in the team's API by its owner.
 # Needs: roles/compute.admin, roles/iam.serviceAccountUser on VM_SA,
 #        roles/iap.tunnelResourceAccessor, roles/secretmanager.admin, roles/bigquery.admin.
 # Run:  bash infra/traffic/vm.sh
@@ -40,9 +42,10 @@ echo "Enabling APIs"
 gcloud services enable compute.googleapis.com secretmanager.googleapis.com iap.googleapis.com \
   --project="$PROJECT_ID"
 
-API_URL="$(gcloud run services describe "$API_SERVICE" --region="$REGION" --project="$PROJECT_ID" \
+# LOGS_SERVICE is the API whose logs detection reads: the team's or ours (config.sh).
+API_URL="$(gcloud run services describe "$LOGS_SERVICE" --region="$REGION" --project="$PROJECT_ID" \
   --format='value(status.url)')"
-[[ -n "$API_URL" ]] || { echo "API $API_SERVICE not deployed. Run infra/api/deploy.sh first." >&2; exit 1; }
+[[ -n "$API_URL" ]] || { echo "API $LOGS_SERVICE not found in $REGION." >&2; exit 1; }
 
 # ---------------------------------------------------------------- identity and secret
 
@@ -52,7 +55,7 @@ put_secret "$TRAFFIC_KEYS_SECRET" "$KEYS_FILE"
 gcloud secrets add-iam-policy-binding "$TRAFFIC_KEYS_SECRET" --member="serviceAccount:$VM_EMAIL" \
   --role="roles/secretmanager.secretAccessor" --project="$PROJECT_ID" >/dev/null
 if [[ "$API_PUBLIC" != "true" ]]; then   # private API: the VM's account must be allowed to call it
-  gcloud run services add-iam-policy-binding "$API_SERVICE" --region="$REGION" --project="$PROJECT_ID" \
+  gcloud run services add-iam-policy-binding "$LOGS_SERVICE" --region="$REGION" --project="$PROJECT_ID" \
     --member="serviceAccount:$VM_EMAIL" --role="roles/run.invoker" >/dev/null
   IDENTITY_FLAG="--gcp-identity"
 else

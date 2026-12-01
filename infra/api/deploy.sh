@@ -29,6 +29,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$REPO_ROOT/infra/config.sh"
 require_project
 
+if [[ "$LOG_PIPELINE" != "own" ]]; then
+  echo "LOG_PIPELINE is \"$LOG_PIPELINE\" in infra/config.sh: detection reads the team's API logs," >&2
+  echo "so this script is not needed and would duplicate the team's API. Nothing done." >&2
+  exit 1
+fi
+
 HASHES_FILE="$REPO_ROOT/traffic/live/out/api_key_hashes.json"
 [[ -f "$HASHES_FILE" ]] || {
   echo "Missing $HASHES_FILE. Run: .venv/bin/python traffic/live/callers.py make-keys" >&2; exit 1; }

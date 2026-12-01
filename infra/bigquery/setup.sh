@@ -5,25 +5,26 @@
 #
 # Safe to run more than once. What it does:
 #   1. Enables the BigQuery API.
-#   2. Creates two datasets in Toronto, if missing (labelled):
-#        ml_api_detection  views, signal functions, alerts, test data
-#        ml_api_logs_raw   where the Cloud Logging sink writes raw API logs; every
-#                          table in it deletes day-partitions after RAW_RETENTION_DAYS
+#   2. Creates the dataset ml_api_detection in Toronto, if missing (labelled):
+#      views, signal functions, alerts, test data. With LOG_PIPELINE="own" it also
+#      creates ml_api_logs_raw, where our sink writes raw API logs; every table in
+#      it deletes day-partitions after RAW_RETENTION_DAYS. With LOG_PIPELINE="team"
+#      the raw logs are the team's table, which is only read, never changed.
 #   3. Rebuilds the tables for generated data and loads the CSV files
 #      (request_logs, ground_truth, feature_scale, prototype_expected).
 #      Fully reproducible, so a re-run replaces them instead of appending.
 #   4. Creates, only if missing: alerts (never wiped), ground_truth_live (filled
 #      by infra/traffic/vm.sh after a live run).
-#   5. If the sink has created its raw table: sets its expiry and partition
-#      filter, and creates the flattened view requests_live over it. The sink
-#      creates that table when the first log arrives, so run this again after that.
+#   5. If the raw log table exists: creates the flattened view requests_live over
+#      it (only rows from LOGS_SERVICE). With LOG_PIPELINE="own" it also sets that
+#      table's expiry and partition filter. The sink creates the table when the
+#      first log arrives, so run this again after that.
 #   6. Points the views `requests` and `ground_truth_active` at generated or live
 #      data (REQUESTS_SOURCE in infra/config.sh).
 #   7. Creates the signal table functions (detection/queries/signal_*.sql) and the
 #      dashboard views.
 #
-# Needs: gcloud + bq, and on the project roles/bigquery.admin and
-# roles/serviceusage.serviceUsageAdmin (see infra/README.md).
+# Needs: gcloud + bq, and on the project roles/bigquery.admin (see infra/README.md).
 # Generate the data first:
 #   .venv/bin/python traffic/generate.py && .venv/bin/python detection/prototype/evaluate.py
 # Run:  bash infra/bigquery/setup.sh
@@ -37,7 +38,6 @@ require_project
 SQL_DIR="$REPO_ROOT/infra/bigquery/sql"
 QUERIES_DIR="$REPO_ROOT/detection/queries"
 OUT_DIR="$REPO_ROOT/traffic/output"
-RAW_TABLE="$RAW_DATASET.${LOG_NAME//[\/.]/_}"   # the sink names its table after the log name
 
 for f in request_logs ground_truth feature_scale prototype_expected; do
   [[ -f "$OUT_DIR/$f.csv" ]] || {
@@ -51,15 +51,23 @@ QUERY=("${BQ[@]}" query --use_legacy_sql=false --quiet --maximum_bytes_billed="$
 
 sql() {   # run SQL text, filling in the placeholders some files use
   local text="${1//__RAW_TABLE__/$PROJECT_ID.$RAW_TABLE}"
-  "${QUERY[@]}" "${text//__LABELS__/$BQ_LABELS}" >/dev/null
+  text="${text//__LOGS_SERVICE__/$LOGS_SERVICE}"
+  # SQL goes in on stdin: as an argument, a leading "-- comment" is read as a bq flag.
+  printf '%s\n' "${text//__LABELS__/$BQ_LABELS}" | "${QUERY[@]}" >/dev/null
 }
 run_sql() { echo "  $(basename "$1")"; sql "$(cat "$1")"; }
 table_exists() { "${BQ[@]}" show "$PROJECT_ID:$1" >/dev/null 2>&1; }
 
 # ---------------------------------------------------------------- 1. API
 
-echo "Enabling the BigQuery API (no-op if already enabled)"
-gcloud services enable bigquery.googleapis.com --project="$PROJECT_ID"
+# Checked first: enabling needs a role that reading the list does not.
+if gcloud services list --enabled --project="$PROJECT_ID" --format='value(config.name)' \
+     | grep -qx bigquery.googleapis.com; then
+  echo "BigQuery API already enabled"
+else
+  echo "Enabling the BigQuery API"
+  gcloud services enable bigquery.googleapis.com --project="$PROJECT_ID"
+fi
 
 # ---------------------------------------------------------------- 2. datasets
 
@@ -67,17 +75,20 @@ echo "Datasets"
 sql "CREATE SCHEMA IF NOT EXISTS $DATASET
   OPTIONS (location = '$REGION', labels = __LABELS__,
            description = 'Model-theft detection: request views, signals, alerts, test data')"
-sql "CREATE SCHEMA IF NOT EXISTS $RAW_DATASET
-  OPTIONS (location = '$REGION', labels = __LABELS__,
-           default_partition_expiration_days = $RAW_RETENTION_DAYS,
-           description = 'Raw API logs from the Cloud Logging sink. Patient-derived: kept $RAW_RETENTION_DAYS days.')"
-# Keep labels and retention in step with config.sh if the datasets already existed.
+# Keep labels in step with config.sh if the dataset already existed.
 sql "ALTER SCHEMA $DATASET SET OPTIONS (labels = __LABELS__)"
-sql "ALTER SCHEMA $RAW_DATASET SET OPTIONS (labels = __LABELS__, default_partition_expiration_days = $RAW_RETENTION_DAYS)"
+if [[ "$LOG_PIPELINE" == "own" ]]; then
+  sql "CREATE SCHEMA IF NOT EXISTS $RAW_DATASET
+    OPTIONS (location = '$REGION', labels = __LABELS__,
+             default_partition_expiration_days = $RAW_RETENTION_DAYS,
+             description = 'Raw API logs from the Cloud Logging sink. Patient-derived: kept $RAW_RETENTION_DAYS days.')"
+  sql "ALTER SCHEMA $RAW_DATASET SET OPTIONS (labels = __LABELS__, default_partition_expiration_days = $RAW_RETENTION_DAYS)"
+fi
 
 # A dataset's region cannot be changed. If one with this name already exists
 # elsewhere, stop rather than put patient-derived data outside Canada.
 for ds in "$DATASET" "$RAW_DATASET"; do
+  [[ "$ds" == "$RAW_DATASET" && "$LOG_PIPELINE" == "team" ]] && ! "${BQ[@]}" show --dataset "$PROJECT_ID:$ds" >/dev/null 2>&1 && continue
   actual="$("${BQ[@]}" show --format=json --dataset "$PROJECT_ID:$ds" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["location"])')"
   [[ "$actual" == "$REGION" ]] || { echo "Dataset $ds is in $actual, expected $REGION. Stopping." >&2; exit 1; }
@@ -107,11 +118,16 @@ run_sql "$SQL_DIR/ground_truth_live.sql"
 # ---------------------------------------------------------------- 5. live logs
 
 if table_exists "$RAW_TABLE"; then
-  echo "Sink table $RAW_TABLE found: setting expiry, partition filter and labels; creating requests_live"
-  sql "ALTER TABLE $RAW_TABLE SET OPTIONS (
-    partition_expiration_days = $RAW_RETENTION_DAYS,
-    require_partition_filter = TRUE,
-    labels = __LABELS__)"
+  if [[ "$LOG_PIPELINE" == "own" ]]; then
+    echo "Sink table $RAW_TABLE found: setting expiry, partition filter and labels"
+    sql "ALTER TABLE $RAW_TABLE SET OPTIONS (
+      partition_expiration_days = $RAW_RETENTION_DAYS,
+      require_partition_filter = TRUE,
+      labels = __LABELS__)"
+  else
+    echo "Team log table $RAW_TABLE found (read only, not changed)"
+  fi
+  echo "Creating requests_live (rows from Cloud Run service $LOGS_SERVICE)"
   run_sql "$SQL_DIR/requests_live.sql"
 else
   echo "Sink table $RAW_TABLE not there yet (it appears with the first API log). Re-run this script after that."

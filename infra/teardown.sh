@@ -52,8 +52,10 @@ done
 step "Log sink $SINK_NAME"
 quiet gcloud logging sinks delete "$SINK_NAME" "${P[@]}"
 
-step "BigQuery datasets $DATASET and $RAW_DATASET (all tables, views, functions)"
-for ds in "$DATASET" "$RAW_DATASET"; do
+# The team's log dataset is never deleted: only ours (LOG_PIPELINE="own") is.
+[[ "$LOG_PIPELINE" == "own" ]] && OUR_DATASETS=("$DATASET" "$RAW_DATASET") || OUR_DATASETS=("$DATASET")
+step "BigQuery datasets ${OUR_DATASETS[*]} (all tables, views, functions)"
+for ds in "${OUR_DATASETS[@]}"; do
   bq --project_id="$PROJECT_ID" rm -r -f -d "$PROJECT_ID:$ds" >/dev/null 2>&1 && echo "   deleted $ds" || echo "   $ds not found"
 done
 

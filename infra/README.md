@@ -1,6 +1,8 @@
 # Infrastructure
 
-**Status: NOT RUN YET.** Nothing in this folder has been run against GCP. Treat every script as untested until it has been.
+**Status (30 November 2026).** Steps 1 and 2 have run: `bigquery/setup.sh` and `verify.sh` pass (the BigQuery detector matches the Python prototype caller by caller, and reruns add no duplicate alerts). Step 8 has run: the detector function is deployed, only the scheduler account may call it (anonymous calls get 403), and the daily 06:00 UTC schedule ran it successfully. The two access grants Editor cannot make (scheduler may invoke the function; function may read the team log table) were run once by the project owner. Step 9 has run: log-based metrics, an email channel and two alert policies (new alerts, failed runs); a test run on a new window created 16 alerts and their log entries. Steps 6, 7 and 10 are NOT RUN YET.
+
+**Which API and logs.** The team's API (Cloud Run service `prediction-api`) and its log sink (`api-logs-bigquery` into `cloud_run_logs`) were already running and write exactly the columns the detector expects. So `LOG_PIPELINE="team"` in `config.sh`: detection reads that table through the view `requests_live` (only `prediction-api` rows) and never changes, redeploys or deletes the team's API, sink or dataset. In this mode `api/deploy.sh` and `logging/sink.sh` refuse to run, and `teardown.sh` deletes only `ml_api_detection`. This repository's `api/` remains the local test version; `LOG_PIPELINE="own"` deploys it with its own sink instead.
 
 All settings live in `config.sh` (project `cloud-computing-project-510701`, region `northamerica-northeast2`). Every script reads it, is safe to run more than once, and stops with a clear message if the Google Cloud CLI is missing or you are not signed in. `teardown.sh` removes everything. `RESOURCES.md` lists what each script creates and what it costs.
 
@@ -22,13 +24,13 @@ All settings live in `config.sh` (project `cloud-computing-project-510701`, regi
 |---|---|---|
 | 1 | `bash infra/bigquery/setup.sh` | Datasets in Toronto, generated data loaded, alerts table, `requests` view, signal functions, dashboard views |
 | 2 | `bash infra/bigquery/verify.sh` | Runs the detector on the generated week, reruns it (no duplicates), compares with the Python prototype (pass = no rows), prints the score |
-| 3 | `bash infra/logging/sink.sh` | Routes the API's log (`LOG_NAME`) into `ml_api_logs_raw` |
-| 4 | `bash infra/api/deploy.sh` | Builds the API image with Cloud Build and deploys it to Cloud Run |
-| 5 | one test call (see below), wait 2 to 5 minutes, then `bash infra/bigquery/setup.sh` again | The first log entry makes the sink create its table; the rerun sets its 90-day expiry and creates `requests_live` |
-| 6 | `bash infra/traffic/vm.sh` | Runs the live callers from a small VM for `DEMO_MINUTES`, loads their ground truth, stops the VM |
+| 3 | `bash infra/logging/sink.sh` | Only with `LOG_PIPELINE="own"`: routes our API's log (`LOG_NAME`) into `ml_api_logs_raw` |
+| 4 | `bash infra/api/deploy.sh` | Only with `LOG_PIPELINE="own"`: builds our API image with Cloud Build and deploys it to Cloud Run |
+| 5 | one test call (see below), wait 2 to 5 minutes, then `bash infra/bigquery/setup.sh` again | Only with `LOG_PIPELINE="own"`: the first log entry makes the sink create its table; the rerun sets its 90-day expiry and creates `requests_live` |
+| 6 | `bash infra/traffic/vm.sh` | Runs the live callers from a small VM for `DEMO_MINUTES` against `LOGS_SERVICE`, loads their ground truth, stops the VM. With the team's API, the keys in `traffic/live/out/keys.local.json` must be keys that API accepts |
 | 7 | set `REQUESTS_SOURCE="live"` in `config.sh`, run `bash infra/bigquery/setup.sh`, then `bash infra/bigquery/run_window.sh` | Detection and score on today's live traffic |
 | 8 | `bash infra/function/deploy.sh` | Detector function and daily schedule |
-| 9 | set `ALERT_EMAIL` in `config.sh`, then `bash infra/monitoring/alerting.sh` | Log-based metrics and email alert policies |
+| 9 | `ALERT_EMAIL=you@example.com bash infra/monitoring/alerting.sh` (needs `gcloud components install alpha beta`) | Log-based metrics and email alert policies |
 | 10 | follow `docs/dashboard.md` | Looker Studio report (manual) |
 | 11 | `bash infra/teardown.sh` | Removes every resource above (asks for the project id first) |
 
@@ -47,7 +49,7 @@ Project **Owner** covers everything. With narrower roles:
 
 | Script | Roles on the project |
 |---|---|
-| `bigquery/setup.sh`, `verify.sh`, `run_window.sh` | BigQuery Admin, Service Usage Admin |
+| `bigquery/setup.sh`, `verify.sh`, `run_window.sh` | BigQuery Admin (Service Usage Admin only if the BigQuery API is not enabled yet) |
 | `logging/sink.sh` | Logs Configuration Writer, BigQuery Admin |
 | `api/deploy.sh` | Artifact Registry Admin, Cloud Build Editor, Cloud Run Admin, Secret Manager Admin, Storage Admin, Service Account Admin, Service Account User, Project IAM Admin, Service Usage Admin |
 | `traffic/vm.sh` | Compute Admin, Compute OS Admin Login, IAP-secured Tunnel User, Service Account Admin, Service Account User, Secret Manager Admin, BigQuery Admin |

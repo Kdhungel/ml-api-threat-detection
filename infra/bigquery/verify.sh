@@ -23,7 +23,8 @@ WINDOW=(--parameter="window_start:TIMESTAMP:2026-10-05 00:00:00"
 RUN_TIME=(--parameter="run_time:TIMESTAMP:$(date -u '+%Y-%m-%d %H:%M:%S')")
 Q=(bq --project_id="$PROJECT_ID" --location="$REGION" query --use_legacy_sql=false
    --maximum_bytes_billed="$MAX_BYTES_BILLED")
-DETECT="$(cat "$REPO_ROOT/detection/queries/detect_alerts.sql")"
+# SQL files go in on stdin: as an argument, their leading "-- comment" is read as a bq flag.
+DETECT="$REPO_ROOT/detection/queries/detect_alerts.sql"
 
 count_alerts() {
   "${Q[@]}" --format=csv "${WINDOW[@]}" \
@@ -31,21 +32,21 @@ count_alerts() {
 }
 
 echo "1. Dry run (bytes the detection query would read):"
-"${Q[@]}" --dry_run "${WINDOW[@]}" "${RUN_TIME[@]}" "$DETECT"
+"${Q[@]}" --dry_run "${WINDOW[@]}" "${RUN_TIME[@]}" < "$DETECT"
 
 echo "2. Detection run"
-"${Q[@]}" "${WINDOW[@]}" "${RUN_TIME[@]}" "$DETECT"
+"${Q[@]}" "${WINDOW[@]}" "${RUN_TIME[@]}" < "$DETECT"
 first="$(count_alerts)"
 echo "   alerts for the window: $first"
 
 echo "3. Same window again (must not add rows)"
 RUN_TIME=(--parameter="run_time:TIMESTAMP:$(date -u '+%Y-%m-%d %H:%M:%S')")
-"${Q[@]}" "${WINDOW[@]}" "${RUN_TIME[@]}" "$DETECT"
+"${Q[@]}" "${WINDOW[@]}" "${RUN_TIME[@]}" < "$DETECT"
 second="$(count_alerts)"
 [[ "$first" == "$second" ]] && echo "   PASS: still $second" || echo "   FAIL: $first -> $second"
 
 echo "4. SQL vs prototype (PASS = no rows):"
-"${Q[@]}" --format=pretty "${WINDOW[@]}" "$(cat "$REPO_ROOT/detection/scoring/verify_prototype.sql")"
+"${Q[@]}" --format=pretty "${WINDOW[@]}" < "$REPO_ROOT/detection/scoring/verify_prototype.sql"
 
 echo "5. Score:"
-"${Q[@]}" --format=pretty "${WINDOW[@]}" "$(cat "$REPO_ROOT/detection/scoring/score.sql")"
+"${Q[@]}" --format=pretty "${WINDOW[@]}" < "$REPO_ROOT/detection/scoring/score.sql"

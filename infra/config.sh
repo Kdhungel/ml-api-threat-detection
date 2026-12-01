@@ -1,8 +1,6 @@
 # Shared settings for every script in infra/. Each script sources this file.
 #
-# STATUS: NOT RUN YET. None of the infra scripts have been run against GCP.
-#
-# Set ALERT_EMAIL before infra/monitoring/alerting.sh. Everything else is ready.
+# ALERT_EMAIL is given when running infra/monitoring/alerting.sh (see below).
 
 PROJECT_ID="cloud-computing-project-510701"
 REGION="northamerica-northeast2"      # Toronto: patient-derived data stays in Canada
@@ -15,8 +13,7 @@ BQ_LABELS='[("project", "ml-api-threat"), ("owner", "kritish")]'
 # ---------------------------------------------------------------- BigQuery
 # BigQuery names cannot contain hyphens, so datasets use underscores.
 DATASET="ml_api_detection"            # views, signal functions, alerts, test data
-RAW_DATASET="ml_api_logs_raw"         # raw API logs written by the Cloud Logging sink
-RAW_RETENTION_DAYS=90                 # raw logs hold patient measurements; see notes
+RAW_RETENTION_DAYS=90                # raw logs hold patient measurements; see notes
 MAX_BYTES_BILLED=1000000000           # 1 GB cap on every query job
 
 # What the `requests` view (and the ground truth used for scoring) reads:
@@ -24,9 +21,10 @@ MAX_BYTES_BILLED=1000000000           # 1 GB cap on every query job
 REQUESTS_SOURCE="generated"
 
 # ---------------------------------------------------------------- logging
-# PLACEHOLDER until confirmed with the API team: the Cloud Logging log name.
-# The API writes request rows to it, the sink filters on it and names its
-# BigQuery table after it. One value, used by every script.
+# Only used with LOG_PIPELINE="own" (below). The team's API logs to stdout and
+# its sink filters on jsonPayload.caller_id instead.
+# Our API writes request rows to this log, our sink filters on it and names its
+# BigQuery table after it.
 LOG_NAME="api_requests"
 SINK_NAME="ml-api-logs-to-bq"
 
@@ -41,6 +39,24 @@ KEY_HASHES_SECRET="ml-api-key-hashes" # {sha256(key): caller_id}, read by the AP
 # true = anyone may reach the URL and the API's own X-API-Key check decides.
 # false = only identities with the invoker role (use if an org policy forbids public access).
 API_PUBLIC="true"
+
+# ---------------------------------------------------------------- which API and logs detection reads
+# "team": the team's API (Cloud Run service prediction-api) and its log sink
+#         api-logs-bigquery, which writes to cloud_run_logs.run_googleapis_com_stdout.
+#         These scripts only READ that table. They never change, deploy over or
+#         delete the team's API, sink or dataset. api/deploy.sh and sink.sh refuse to run.
+# "own":  this repository's api/ deployed by api/deploy.sh, with its own sink (sink.sh)
+#         into ml_api_logs_raw, which these scripts manage.
+LOG_PIPELINE="team"
+if [[ "$LOG_PIPELINE" == "team" ]]; then
+  RAW_DATASET="cloud_run_logs"
+  RAW_TABLE="cloud_run_logs.run_googleapis_com_stdout"
+  LOGS_SERVICE="prediction-api"       # the sink table can hold other services' logs: keep only this one
+else
+  RAW_DATASET="ml_api_logs_raw"
+  RAW_TABLE="ml_api_logs_raw.${LOG_NAME//[\/.]/_}"   # the sink names its table after the log name
+  LOGS_SERVICE="$API_SERVICE"
+fi
 
 # ---------------------------------------------------------------- detector (Cloud Function)
 FUNCTION_NAME="ml-api-detector"
@@ -60,7 +76,9 @@ DEMO_MINUTES=10
 DEMO_SPEED=1
 
 # ---------------------------------------------------------------- monitoring
-ALERT_EMAIL="FILL_ME_IN"
+# Given at run time so no personal address is stored in the repository:
+#   ALERT_EMAIL=you@example.com bash infra/monitoring/alerting.sh
+ALERT_EMAIL="${ALERT_EMAIL:-FILL_ME_IN}"
 
 # ---------------------------------------------------------------- shared helpers
 

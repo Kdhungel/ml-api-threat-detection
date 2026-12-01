@@ -21,6 +21,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$REPO_ROOT/infra/config.sh"
 require_project
 
+if [[ "$LOG_PIPELINE" != "own" ]]; then
+  echo "LOG_PIPELINE is \"$LOG_PIPELINE\" in infra/config.sh: detection reads the team's API logs," >&2
+  echo "so this script is not needed and would duplicate the team's log sink. Nothing done." >&2
+  exit 1
+fi
+
 DESTINATION="bigquery.googleapis.com/projects/$PROJECT_ID/datasets/$RAW_DATASET"
 FILTER="logName=\"projects/$PROJECT_ID/logs/$LOG_NAME\""
 
