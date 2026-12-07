@@ -2,7 +2,6 @@
 # Runs the detector on any window in BigQuery, then scores the alerts against
 # the active ground truth. Use it for the live demo, where the window is today.
 #
-# STATUS: NOT RUN YET.
 #
 #   bash infra/bigquery/run_window.sh                        today (UTC), 00:00 to 24:00
 #   bash infra/bigquery/run_window.sh 2026-10-05 2026-10-12  any window [start, end)

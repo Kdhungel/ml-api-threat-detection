@@ -1,4 +1,4 @@
-# Cloud Monitoring alert policy. NOT RUN YET.
+# Cloud Monitoring alert policy.
 # __CHANNEL__ is filled in by alerting.sh.
 displayName: "ml-api: new detector alerts"
 userLabels:

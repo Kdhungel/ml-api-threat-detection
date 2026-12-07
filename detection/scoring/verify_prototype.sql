@@ -8,7 +8,7 @@
 -- Tolerances: realism to 1e-9 (correlations are summed in a different order in
 -- BigQuery and NumPy, so the last digits can differ); counts must match exactly.
 --
--- NOT RUN YET.
+-- Run by infra/bigquery/verify.sh; passes (no rows).
 
 WITH
 sql_side AS (

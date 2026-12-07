@@ -1,5 +1,5 @@
 # Cloud Build: build the API image and push it to Artifact Registry.
-# Submitted by infra/api/deploy.sh, which passes _IMAGE. NOT RUN YET.
+# Submitted by infra/api/deploy.sh, which passes _IMAGE. Only with LOG_PIPELINE="own".
 steps:
   - name: gcr.io/cloud-builders/docker
     args: ["build", "-t", "${_IMAGE}", "."]

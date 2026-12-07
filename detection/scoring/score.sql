@@ -14,7 +14,6 @@
 --   cleared          no alert, and both strong signals could run
 --
 -- Output: one row per line of the report, in four sections.
--- NOT RUN YET.
 
 WITH
 volume AS (

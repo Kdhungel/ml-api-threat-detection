@@ -2,7 +2,9 @@
 # Runs the live traffic client (traffic/live/callers.py) from a small Compute
 # Engine VM against the deployed API, then STOPS the VM.
 #
-# STATUS: NOT RUN YET.
+# STATUS: not used as is. The team's API accepts one key, so the 6 December
+# VM run (one caller, 600 requests) followed the same steps by hand with
+# gcloud compute ssh/scp and a VM without a service account.
 #
 # Creates or updates (safe to run more than once):
 #   - service account VM_SA: may read the secret TRAFFIC_KEYS_SECRET, nothing else

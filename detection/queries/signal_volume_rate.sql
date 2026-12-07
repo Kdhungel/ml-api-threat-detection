@@ -2,7 +2,7 @@
 -- One row per caller: total requests in the window, and the most requests it
 -- sent in any single clock minute (UTC).
 --
--- Created as a table function by infra/bigquery/setup.sh. NOT RUN YET.
+-- Created as a table function by infra/bigquery/setup.sh.
 -- Python reference: detection/prototype/signals.py peak_per_minute().
 
 CREATE OR REPLACE TABLE FUNCTION ml_api_detection.signal_volume_rate(

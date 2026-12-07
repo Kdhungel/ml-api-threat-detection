@@ -1,4 +1,4 @@
--- Views for the Looker Studio dashboard (docs/dashboard.md). NOT RUN YET.
+-- Views for the Looker Studio dashboard (docs/dashboard.md).
 --
 -- Looker Studio sends plain queries without a date filter, and the request
 -- tables refuse queries without one. So these views carry their own fixed

@@ -2,7 +2,7 @@
 
 A cloud computing group project on Google Cloud. A breast cancer classifier is served as an API to hospitals. This repository logs every prediction request, stores the logs in BigQuery and detects callers whose behaviour looks like **model extraction** (copying the model by querying it) rather than normal clinical use.
 
-**Status.** Everything that runs locally is built and tested. On Google Cloud, the BigQuery detector is set up and verified: it reproduces the Python prototype caller by caller on the generated week. It reads live logs from the team's prediction API. The detector Cloud Function is deployed and runs daily on Cloud Scheduler. Email alerting is set up. The live traffic run and the dashboard are **not done yet**; see [infra/README.md](infra/README.md).
+**Status.** Everything that runs locally is built and tested. On Google Cloud, the BigQuery detector is set up and verified: it reproduces the Python prototype caller by caller on the generated week. It reads live logs from the team's prediction API. The detector Cloud Function is deployed and runs daily on Cloud Scheduler. Email alerting is set up. Live traffic has been run twice: on 29 November (four callers on a parallel test stack) and on 6 December (a Compute Engine VM sending 600 requests to `prediction-api`, flagged on three signals with no hospitals wrongly flagged). Detection now reads the live logs, and the dashboard views are in BigQuery; see [infra/README.md](infra/README.md).
 
 ## The case study
 
@@ -125,7 +125,7 @@ The screenshots to capture along the way are listed in [docs/evidence.md](docs/e
 - **caller_id comes from the key.** One key is one caller. An attacker with many keys splits their traffic and weakens every per-caller signal. Linking keys (shared addresses, sign-up details) is not implemented.
 - **source_ip limits.** The API takes the last entry of `X-Forwarded-For`, which is what Cloud Run's front end appends. This can only be confirmed once deployed, is wrong if another proxy is put in front without changing `TRUSTED_PROXY_HOPS`, and addresses are easy to rotate. No signal relies on it.
 - **The live demo is small and compressed.** It has one hospital, and its time is compressed into minutes, so every caller looks highly concentrated in time. Concentration therefore adds nothing in the demo; the generated week is the real test of the signals over time.
-- **Not run on Google Cloud yet.** The SQL has been checked locally (parsed, and its logic mirrored step by step in Python with 0 mismatches), but BigQuery itself has not run it.
+- **The team's API accepts one key.** The 6 December run on `prediction-api` is therefore one caller; the multi-caller live comparison comes from the 29 November test stack, which accepted several keys.
 
 ## Out of scope
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Removes every resource the infra/ scripts create. Does not delete the project.
 #
-# STATUS: NOT RUN YET.
+# STATUS: not run yet; run after grading.
 #
 # Asks you to type the project id before deleting anything. Each step skips
 # resources that are already gone, so it is safe to run more than once.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the model API image and deploys it to Cloud Run in Toronto.
 #
-# STATUS: NOT RUN YET.
+# STATUS: not used. Only for LOG_PIPELINE="own"; the project uses the team's API.
 #
 # Creates or updates (safe to run more than once):
 #   - Artifact Registry Docker repository   AR_REPO (labelled)

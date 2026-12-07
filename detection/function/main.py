@@ -1,7 +1,7 @@
 """Cloud Function: runs the detector for one window and records alerts.
 
-STATUS: NOT RUN YET. Written against the Cloud Functions (2nd gen) Python
-runtime and the BigQuery client library; not deployed or tested on GCP.
+STATUS: deployed (Cloud Functions 2nd gen, Python 3.12) and running daily
+from Cloud Scheduler since 30 November 2026.
 
 Called over HTTPS by Cloud Scheduler (daily) with an OIDC token. The request
 body is optional JSON:

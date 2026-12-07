@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cloud Logging sink: copies the API's request logs into BigQuery.
 #
-# STATUS: NOT RUN YET.
+# STATUS: not used. Only for LOG_PIPELINE="own"; the project uses the team's sink.
 #
 # The API (api/app/logs.py) writes one structured entry per patient to the log
 # LOG_NAME. This sink sends every entry of that log, and nothing else, to the

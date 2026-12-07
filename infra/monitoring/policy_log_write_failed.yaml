@@ -1,4 +1,4 @@
-# Cloud Monitoring alert policy. NOT RUN YET.
+# Cloud Monitoring alert policy. Only created with LOG_PIPELINE="own"; not used with the team's API.
 # __CHANNEL__ is filled in by alerting.sh.
 displayName: "ml-api: API requests not logged"
 userLabels:

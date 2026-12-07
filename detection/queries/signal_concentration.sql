@@ -6,7 +6,7 @@
 -- Clock hours (TIMESTAMP_TRUNC, UTC), not a sliding 60 minutes, to match the
 -- Python prototype. A burst that straddles an hour boundary is split in two.
 --
--- Created as a table function by infra/bigquery/setup.sh. NOT RUN YET.
+-- Created as a table function by infra/bigquery/setup.sh.
 -- Python reference: detection/prototype/signals.py busiest_hour_share().
 
 CREATE OR REPLACE TABLE FUNCTION ml_api_detection.signal_concentration(

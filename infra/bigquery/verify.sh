@@ -2,7 +2,7 @@
 # Runs the detector on the generated week in BigQuery, then checks it against
 # the Python prototype and prints the score.
 #
-# STATUS: NOT RUN YET. Needs infra/bigquery/setup.sh to have run first.
+# STATUS: run; passes. Needs infra/bigquery/setup.sh to have run first.
 #
 #   1. Dry run: prints how many bytes the detection query would read.
 #   2. Detection: runs detect_alerts.sql for 2026-10-05 to 2026-10-12 (UTC).

@@ -17,7 +17,7 @@
 --   peak_rate        more than 100 requests in one minute, ONLY if a rule above fired
 -- Volume and timing (hours active, weekends) have no rule: measured to separate nobody.
 --
--- Run by the Cloud Function (detection/function/main.py). NOT RUN YET.
+-- Run by the Cloud Function (detection/function/main.py).
 
 MERGE ml_api_detection.alerts AS t
 USING (

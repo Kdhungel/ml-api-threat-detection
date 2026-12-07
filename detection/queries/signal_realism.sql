@@ -19,7 +19,7 @@
 --
 -- The minimum of 30 requests and the 0.92 threshold are applied in
 -- detect_alerts.sql, not here. Created as a table function by
--- infra/bigquery/setup.sh. NOT RUN YET.
+-- infra/bigquery/setup.sh.
 -- Python reference: detection/prototype/signals.py realism_batch().
 
 CREATE OR REPLACE TABLE FUNCTION ml_api_detection.signal_realism(

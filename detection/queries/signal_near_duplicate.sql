@@ -21,7 +21,7 @@
 -- microsecond; on an exact tie a fingerprint of the feature values decides, so
 -- the result is always the same. (The generated data has no such ties.)
 --
--- Created as a table function by infra/bigquery/setup.sh. NOT RUN YET.
+-- Created as a table function by infra/bigquery/setup.sh.
 -- Python reference: detection/prototype/signals.py chain_links_batch().
 
 CREATE OR REPLACE TABLE FUNCTION ml_api_detection.signal_near_duplicate(

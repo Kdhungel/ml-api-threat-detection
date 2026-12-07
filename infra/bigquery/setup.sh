@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # BigQuery setup.
 #
-# STATUS: NOT RUN YET. Nothing here has been executed against BigQuery.
+# STATUS: run on 30 November 2026; rerun on 6 December 2026 with REQUESTS_SOURCE="live".
 #
 # Safe to run more than once. What it does:
 #   1. Enables the BigQuery API.
