@@ -18,7 +18,7 @@ MAX_BYTES_BILLED=1000000000           # 1 GB cap on every query job
 
 # What the `requests` view (and the ground truth used for scoring) reads:
 # "generated" = traffic/generate.py output, "live" = the API's logs via the sink.
-REQUESTS_SOURCE="generated"
+REQUESTS_SOURCE="live"
 
 # ---------------------------------------------------------------- logging
 # Only used with LOG_PIPELINE="own" (below). The team's API logs to stdout and
